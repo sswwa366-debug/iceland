@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>冰島塔防：冰與火之守衛 | Iceland Tower Defense</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ice-cyan: #38bdf8;
+            --lava-orange: #f97316;
+            --aurora-purple: #a78bfa;
+            --geothermal-amber: #fbbf24;
+        }
+        body {
+            background: radial-gradient(circle at 50% 0%, #102a4e 0%, #071426 60%, #040b16 100%);
+            font-family: 'Noto Sans TC', sans-serif;
+            color: #f0f9ff;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        .font-num {
+            font-family: 'Orbitron', 'Noto Sans TC', sans-serif;
+        }
+        .glass-panel {
+            background: rgba(9, 20, 38, 0.86);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), inset 0 0 12px rgba(56, 189, 248, 0.08);
+            backdrop-filter: blur(10px);
+        }
+        .tower-btn {
+            background: rgba(15, 34, 62, 0.9);
+            border: 1px solid rgba(125, 211, 252, 0.28);
+            transition: all 0.16s ease;
+        }
+        .tower-btn:hover:not(:disabled) {
+            border-color: #38bdf8;
+            background: rgba(24, 54, 96, 0.98);
+            transform: translateY(-2px);
+        }
+        .tower-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .btn-ice {
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.35), rgba(56, 189, 248, 0.18));
+            border: 1px solid rgba(56, 189, 248, 0.6);
+            transition: all 0.16s ease;
+        }
+        .btn-ice:hover {
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.55), rgba(56, 189, 248, 0.35));
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+        }
+        .btn-lava {
+            background: linear-gradient(135deg, rgba(249, 115, 22, 0.48), rgba(239, 68, 68, 0.35));
+            border: 1px solid rgba(251, 146, 60, 0.85);
+            transition: all 0.16s ease;
+        }
+        .btn-lava:hover {
+            background: linear-gradient(135deg, rgba(249, 115, 22, 0.72), rgba(239, 68, 68, 0.55));
+            box-shadow: 0 0 14px rgba(249, 115, 22, 0.55);
+        }
+        .canvas-wrap {
+            box-shadow: 0 0 32px rgba(14, 165, 233, 0.2), inset 0 0 24px rgba(0, 0, 0, 0.45);
+            border: 1px solid rgba(56, 189, 248, 0.38);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            cursor: pointer;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 10px rgba(249, 115, 22, 0.35); }
+            50% { box-shadow: 0 0 20px rgba(249, 115, 22, 0.85); }
+        }
+        .wave-ready {
+            animation: pulseGlow 1.5s infinite;
+        }
+        @keyframes popIn {
+            from { opacity: 0; transform: translate(-50%, 8px) scale(0.95); }
+            to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        .menu-pop {
+            animation: popIn 0.16s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col p-2 sm:p-3 gap-2">
+
+    <!-- 隱藏的地圖圖片上傳 input -->
+    <input type="file" id="mapFileInput" accept="image/*" class="hidden">
+
+    <!-- 頂部 HUD -->
+    <header class="w-full max-w-6xl mx-auto glass-panel rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 z-20">
+        <!-- 標題 -->
+        <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 via-indigo-400 to-orange-500 flex items-center justify-center shadow-lg text-base">
+                🌋
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-base font-black tracking-wide bg-gradient-to-r from-sky-300 via-white to-orange-300 bg-clip-text text-transparent">
+                    冰島塔防：冰與火之守衛
+                </h1>
+                <p id="mapStatusText" class="text-[10px] text-sky-300/80 -mt-0.5">衛星地圖戰術模式</p>
+            </div>
+        </div>
+
+        <!-- 核心數值 -->
+        <div class="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm">
+            <div class="flex items-center gap-1.5 bg-slate-950/70 px-2.5 py-1 rounded-xl border border-amber-400/35">
+                <span>🪙</span>
+                <span id="goldDisplay" class="font-num font-bold text-amber-300">260</span>
+            </div>
+            <div class="flex items-center gap-1.5 bg-slate-950/70 px-2.5 py-1 rounded-xl border border-rose-400/35">
+                <span>❤️</span>
+                <span id="livesDisplay" class="font-num font-bold text-rose-300">20</span>
+            </div>
+            <div class="flex items-center gap-1.5 bg-slate-950/70 px-2.5 py-1 rounded-xl border border-sky-400/35">
+                <span class="text-sky-300 font-bold">波數</span>
+                <span id="waveDisplay" class="font-num font-bold text-white">1/10</span>
+            </div>
+        </div>
+
+        <!-- 操作按鈕 -->
+        <div class="flex items-center gap-1.5">
+            <button id="nextWaveBtn" class="btn-lava wave-ready px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold text-white cursor-pointer flex items-center gap-1">
+                <span>⚡</span>
+                <span id="nextWaveText">立即出怪</span>
+            </button>
+            <button id="speedBtn" class="btn-ice px-2.5 py-1.5 rounded-xl text-xs font-num font-bold text-sky-100 cursor-pointer">
+                1x
+            </button>
+            <button id="pauseBtn" class="btn-ice px-2.5 py-1.5 rounded-xl text-xs font-bold text-sky-100 cursor-pointer">
+                暫停
+            </button>
+            <button id="muteBtn" title="音效開關" class="btn-ice px-2 py-1.5 rounded-xl text-xs cursor-pointer">
+                🔊
+            </button>
+            <button id="uploadMapBtn" title="上傳或更換冰島衛星圖片" class="btn-ice px-2.5 py-1.5 rounded-xl text-xs font-bold text-emerald-200 cursor-pointer flex items-center gap-1">
+                <span>🗺️</span>
+                <span class="hidden sm:inline">更換地圖</span>
+            </button>
+            <button id="restartBtn" class="bg-slate-800/80 hover:bg-slate-700 border border-slate-600 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-200 cursor-pointer">
+                重來
+            </button>
+        </div>
+    </header>
+
+    <!-- 遊戲主畫布區 -->
+    <main id="canvasContainer" class="relative w-full max-w-6xl mx-auto flex-1 rounded-2xl overflow-hidden canvas-wrap bg-[#0b1e38] min-h-[360px]">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 浮動提示訊息 -->
+        <div id="toast" class="pointer-events-none opacity-0 transition-opacity duration-300 absolute top-3 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-slate-950/90 border border-sky-400/60 text-sky-200 text-xs font-bold shadow-lg whitespace-nowrap z-20">
+        </div>
+
+        <!-- 基地受傷紅光閃爍 -->
+        <div id="damageFlash" class="pointer-events-none opacity-0 transition-opacity duration-200 absolute inset-0 border-4 border-rose-500/80 shadow-[inset_0_0_55px_rgba(244,63,94,0.6)] z-10"></div>
+
+        <!-- 建造選單 (點擊空位建造格顯示) -->
+        <div id="buildMenu" class="hidden menu-pop absolute bottom-3 left-1/2 -translate-x-1/2 w-[94%] max-w-xl glass-panel rounded-2xl p-2.5 sm:p-3 z-30">
+            <div class="flex items-center justify-between mb-2 px-1">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs sm:text-sm font-black text-sky-200">選擇要建造的防禦塔</span>
+                    <span id="buildSlotLabel" class="text-[10px] text-slate-400">陸地要塞 #1</span>
+                </div>
+                <button id="closeBuildBtn" class="text-slate-400 hover:text-white text-sm px-1.5 cursor-pointer">✕</button>
+            </div>
+            <div id="buildGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <!-- 由 JS 動態生成 4 種塔按鈕 -->
+            </div>
+        </div>
+
+        <!-- 升級 / 出售面板 (點擊已建塔顯示) -->
+        <div id="towerInspector" class="hidden menu-pop absolute bottom-3 left-1/2 -translate-x-1/2 w-[92%] max-w-sm glass-panel rounded-2xl p-3 z-30">
+            <div class="flex items-start justify-between mb-2">
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <span id="inspIcon" class="text-xl">🧊</span>
+                        <h3 id="inspName" class="text-sm font-black text-white">冰霜之塔</h3>
+                        <span id="inspLevel" class="px-1.5 py-0.5 text-[10px] font-num font-bold rounded bg-sky-500/30 text-sky-200 border border-sky-400/40">Lv.1</span>
+                    </div>
+                    <p id="inspStats" class="text-[11px] text-slate-300 mt-0.5">傷害 22 · 射程 135 · 減速 40%</p>
+                </div>
+                <button id="closeInspBtn" class="text-slate-400 hover:text-white text-sm px-1.5 cursor-pointer">✕</button>
+            </div>
+            <div class="flex gap-2">
+                <button id="upgradeBtn" class="flex-1 btn-ice py-2 px-3 rounded-xl text-xs font-bold text-white cursor-pointer flex items-center justify-center gap-1">
+                    <span>⬆️ 升級</span>
+                    <span id="upgradeCost" class="font-num text-amber-300">70G</span>
+                </button>
+                <button id="sellBtn" class="bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 py-2 px-3 rounded-xl text-xs font-bold text-rose-200 cursor-pointer flex items-center gap-1">
+                    <span>出售</span>
+                    <span id="sellRefund" class="font-num text-amber-200">+56G</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 暫停覆蓋層 -->
+        <div id="pauseOverlay" class="hidden absolute inset-0 bg-slate-950/65 backdrop-blur-sm flex flex-col items-center justify-center z-30">
+            <h2 class="text-3xl font-black text-sky-200 mb-4">遊戲已暫停</h2>
+            <button id="resumeBtn" class="btn-ice px-8 py-2.5 rounded-2xl text-sm font-bold text-white cursor-pointer">繼續遊戲</button>
+        </div>
+
+        <!-- 遊戲結束 / 勝利覆蓋層 -->
+        <div id="endOverlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-40">
+            <div id="endIcon" class="text-5xl mb-3">🏆</div>
+            <h2 id="endTitle" class="text-3xl sm:text-5xl font-black mb-2 text-emerald-300">守護成功！</h2>
+            <p id="endSubtitle" class="text-slate-300 text-sm sm:text-base mb-6 max-w-md">
+                你成功守住了瓦特納冰原核心，擊退了極地巨龍與熔岩軍團！
+            </p>
+            <div class="flex gap-6 mb-6 bg-slate-900/80 px-6 py-3 rounded-2xl border border-sky-400/30 text-sm">
+                <div>
+                    <div class="text-slate-400 text-xs">達成波數</div>
+                    <div id="endWave" class="font-num text-xl font-bold text-white">10/10</div>
+                </div>
+                <div class="w-px bg-slate-700"></div>
+                <div>
+                    <div class="text-slate-400 text-xs">剩餘生命</div>
+                    <div id="endLives" class="font-num text-xl font-bold text-rose-300">20</div>
+                </div>
+            </div>
+            <button id="playAgainBtn" class="btn-lava px-8 py-3 rounded-2xl text-base font-black text-white cursor-pointer">
+                再次挑戰
+            </button>
+        </div>
+    </main>
+
+    <!-- 底部提示列 -->
+    <footer class="w-full max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 px-2 text-[11px] text-slate-400">
+        <span>點擊地圖上的 <strong class="text-sky-300">12 個高亮圓格</strong> 建造防禦塔 · 支援拖曳圖片直接替換背景</span>
+        <span>敵軍：史萊姆 · 維京先鋒 · 火山巨像 · 極地巨龍 Boss</span>
+    </footer>
+
+    <script>
+        /**
+         * 冰島塔防：冰與火之守衛 (衛星地圖版)
+         * - 直接嘗試載入 `image_76f8b4.jpg` 作為背景，支援拖曳與按鈕上傳圖片
+         * - 若無法讀取本地圖片，自動啟用高精細向量冰島地形作為備用
+         */
+
+        // --- 音效系統 (Web Audio API 合成) ---
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) this.ctx = new AC();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            }
+            toggle() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+            tone(freq, type, dur, vol = 0.08, slide = null) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    if (slide) osc.frequency.exponentialRampToValueAtTime(slide, this.ctx.currentTime + dur);
+                    g.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+                    osc.connect(g);
+                    g.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + dur);
+                } catch (_) {}
+            }
+            place() { this.tone(330, 'triangle', 0.12, 0.12, 540); }
+            upgrade() {
+                this.tone(440, 'triangle', 0.1, 0.1);
+                setTimeout(() => this.tone(660, 'triangle', 0.15, 0.12), 75);
+            }
+            sell() { this.tone(520, 'sine', 0.12, 0.1, 780); }
+            shootFrost() { this.tone(820, 'sine', 0.06, 0.035, 480); }
+            shootLava() { this.tone(160, 'sawtooth', 0.14, 0.06, 75); }
+            shootAurora() { this.tone(980, 'triangle', 0.08, 0.04, 340); }
+            shootCannon() { this.tone(120, 'square', 0.18, 0.08, 45); }
+            explode() { this.tone(95, 'sawtooth', 0.2, 0.08, 38); }
+            hurtBase() {
+                this.tone(190, 'sawtooth', 0.16, 0.14, 110);
+                setTimeout(() => this.tone(140, 'sawtooth', 0.22, 0.14, 70), 100);
+            }
+            victory() {
+                [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 'triangle', 0.24, 0.12), i * 110));
+            }
+            defeat() {
+                [280, 220, 170, 110].forEach((f, i) => setTimeout(() => this.tone(f, 'sawtooth', 0.24, 0.1), i * 130));
+            }
+        }
+
+        // --- 固定邏輯座標系 (對應 image_76f8b4.jpg 冰島衛星圖比例約 1000x660) ---
+        const MAP_W = 1000;
+        const MAP_H = 660;
+
+        // 敵人行進路徑：對齊冰島真實地理輪廓
+        // 左上西峽灣 (Westfjords) → 西側峽灣入口 → 中央高地 → 繞過朗格/霍夫斯冰原 → 南部海岸 → 東南瓦特納冰原基地
+        const PATH_POINTS = [
+            { x: 205, y: 175 }, // 西峽灣北端入口
+            { x: 270, y: 235 }, // 西側峽灣通道
+            { x: 325, y: 315 }, // 進入西部內陸
+            { x: 350, y: 405 }, // 朗格冰原西側
+            { x: 435, y: 335 }, // 中央高地 (朗格與霍夫斯之間)
+            { x: 545, y: 295 }, // 繞過霍夫斯冰原北側
+            { x: 575, y: 405 }, // 往南進入南部海岸高地
+            { x: 495, y: 485 }, // 米達爾斯冰原北側
+            { x: 585, y: 505 }, // 南部海岸通道
+            { x: 655, y: 445 }  // 終點：瓦特納冰原 (Vatnajökull)
+        ];
+
+        // 12 個精準對齊陸地的圓形建造格（避開海洋與道路）
+        const BUILD_SLOTS = [
+            { x: 245, y: 290 }, // #1 西部半島
+            { x: 325, y: 215 }, // #2 西北峽灣高地
+            { x: 395, y: 260 }, // #3 中央高地北
+            { x: 300, y: 400 }, // #4 西南苔原
+            { x: 410, y: 425 }, // #5 朗格冰原南緣
+            { x: 475, y: 255 }, // #6 霍夫斯北側高地
+            { x: 495, y: 375 }, // #7 中央核心地帶
+            { x: 625, y: 275 }, // #8 東北火山平原
+            { x: 635, y: 360 }, // #9 瓦特納冰原西緣
+            { x: 435, y: 515 }, // #10 南部海岸西
+            { x: 555, y: 445 }, // #11 米達爾斯東側
+            { x: 715, y: 355 }  // #12 瓦特納冰原北側要塞
+        ];
+
+        // 備用高精細向量冰島輪廓 (當 image_76f8b4.jpg 無法載入時繪製)
+        const FALLBACK_ISLAND = [
+            [175, 195], [210, 145], [265, 140], [250, 190], [295, 175], [320, 125],
+            [395, 145], [450, 175], [505, 130], [580, 145], [645, 115], [710, 135],
+            [760, 185], [815, 235], [835, 315], [800, 395], [735, 465], [650, 515],
+            [540, 540], [435, 535], [350, 515], [275, 470], [215, 420], [200, 350],
+            [245, 310], [190, 260], [160, 225]
+        ];
+        const FALLBACK_GLACIERS = [
+            { x: 645, y: 415, rx: 88, ry: 48, rot: -0.15 }, // 瓦特納冰原
+            { x: 485, y: 335, rx: 38, ry: 28, rot: 0.1 },   // 霍夫斯冰原
+            { x: 390, y: 365, rx: 42, ry: 24, rot: -0.22 }, // 朗格冰原
+            { x: 465, y: 495, rx: 34, ry: 18, rot: 0.08 },  // 米達爾斯冰原
+            { x: 255, y: 165, rx: 18, ry: 10, rot: -0.3 }   // 西峽灣冰帽
+        ];
+
+        // 4 種指定防禦塔定義
+        const TOWER_DEFS = {
+            frost: {
+                id: 'frost', name: '冰霜之塔', icon: '🧊', cost: 80,
+                desc: '寒冰結晶 · 減速 40%',
+                color: '#38bdf8',
+                damage: 20, range: 135, fireRate: 1.45,
+                slowFactor: 0.6, slowDur: 2.2,
+                type: 'frost'
+            },
+            lava: {
+                id: 'lava', name: '火山熔岩塔', icon: '🔥', cost: 120,
+                desc: '岩漿火球 · 範圍爆炸',
+                color: '#f97316',
+                damage: 34, range: 130, fireRate: 0.85,
+                splash: 62,
+                type: 'lava'
+            },
+            aurora: {
+                id: 'aurora', name: '極光雷電塔', icon: '⚡', cost: 150,
+                desc: '瞬發閃電 · 連鎖 3 敵',
+                color: '#a78bfa',
+                damage: 28, range: 145, fireRate: 1.1,
+                chainCount: 3, chainRange: 105,
+                type: 'aurora'
+            },
+            cannon: {
+                id: 'cannon', name: '地熱加農砲', icon: '🌋', cost: 180,
+                desc: '超遠射程 · 高傷破甲',
+                color: '#fbbf24',
+                damage: 95, range: 215, fireRate: 0.55,
+                armorPierce: true,
+                type: 'cannon'
+            }
+        };
+
+        // 4 種敵人定義
+        const ENEMY_DEFS = {
+            slime:  { name: '冰川史萊姆', hp: 58,  speed: 62, reward: 14, color: '#38bdf8', radius: 11, lives: 1, armor: 0 },
+            viking: { name: '維京先鋒',   hp: 75,  speed: 96, reward: 20, color: '#fbbf24', radius: 11, lives: 1, armor: 0.1 },
+            golem:  { name: '火山巨像',   hp: 260, speed: 40, reward: 36, color: '#64748b', radius: 16, lives: 2, armor: 0.25 },
+            boss:   { name: '極地巨龍',   hp: 1200, speed: 34, reward: 150, color: '#ef4444', radius: 22, lives: 5, armor: 0.2 }
+        };
+
+        // 10 波劇本
+        const WAVES = [
+            [{ type: 'slime', count: 8, interval: 0.95 }],
+            [{ type: 'slime', count: 10, interval: 0.78 }, { type: 'viking', count: 4, interval: 0.8 }],
+            [{ type: 'viking', count: 9, interval: 0.65 }, { type: 'golem', count: 2, interval: 1.6 }],
+            [{ type: 'slime', count: 14, interval: 0.55 }, { type: 'golem', count: 4, interval: 1.3 }],
+            [{ type: 'viking', count: 10, interval: 0.55 }, { type: 'golem', count: 5, interval: 1.2 }, { type: 'boss', count: 1, interval: 2.0 }],
+            [{ type: 'slime', count: 18, interval: 0.45 }, { type: 'viking', count: 12, interval: 0.5 }],
+            [{ type: 'golem', count: 9, interval: 0.95 }, { type: 'viking', count: 10, interval: 0.52 }],
+            [{ type: 'slime', count: 20, interval: 0.38 }, { type: 'golem', count: 10, interval: 0.88 }],
+            [{ type: 'viking', count: 16, interval: 0.42 }, { type: 'golem', count: 12, interval: 0.8 }],
+            [{ type: 'golem', count: 10, interval: 0.8 }, { type: 'boss', count: 2, interval: 3.6 }, { type: 'viking', count: 14, interval: 0.42 }]
+        ];
+
+        // --- 狀態變數 ---
+        const sound = new SoundEngine();
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvasContainer');
+
+        // 衛星地圖載入狀態
+        const bgImage = new Image();
+        let bgLoaded = false;
+        let bgSourceName = '備用冰島地形';
+
+        bgImage.onload = () => {
+            bgLoaded = true;
+            document.getElementById('mapStatusText').textContent = `已載入：${bgSourceName}`;
+            showToast('冰島衛星地圖已就緒！');
+        };
+        bgImage.onerror = () => {
+            bgLoaded = false;
+            document.getElementById('mapStatusText').textContent = '備用高精細地形（可點「更換地圖」上傳原圖）';
+        };
+        // 預設嘗試直接載入使用者上傳的 image_76f8b4.jpg
+        bgSourceName = 'image_76f8b4.jpg';
+        bgImage.src = 'image_76f8b4.jpg';
+
+        let gold = 260;
+        let lives = 20;
+        let waveIndex = 0; // 目前已開始的波數
+        let waveActive = false;
+        let spawnQueue = [];
+        let spawnTimer = 0;
+        let nextWaveCountdown = 12;
+
+        let gameSpeed = 1;
+        let paused = false;
+        let gameOver = false;
+
+        let selectedSlotIndex = -1;
+        let selectedTower = null;
+        let hoverSlotIndex = -1;
+
+        let towers = [];
+        let enemies = [];
+        let projectiles = [];
+        let particles = [];
+        let lightnings = [];
+        let rings = [];
+        let floatingTexts = [];
+
+        let viewScale = 1;
+        let viewOffsetX = 0;
+        let viewOffsetY = 0;
+        let dashOffset = 0;
+        let lastTime = performance.now();
+
+        // --- DOM 參考 ---
+        const goldDisplay = document.getElementById('goldDisplay');
+        const livesDisplay = document.getElementById('livesDisplay');
+        const waveDisplay = document.getElementById('waveDisplay');
+        const nextWaveBtn = document.getElementById('nextWaveBtn');
+        const nextWaveText = document.getElementById('nextWaveText');
+        const speedBtn = document.getElementById('speedBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const uploadMapBtn = document.getElementById('uploadMapBtn');
+        const mapFileInput = document.getElementById('mapFileInput');
+        const restartBtn = document.getElementById('restartBtn');
+        const toast = document.getElementById('toast');
+        const damageFlash = document.getElementById('damageFlash');
+
+        const buildMenu = document.getElementById('buildMenu');
+        const buildSlotLabel = document.getElementById('buildSlotLabel');
+        const buildGrid = document.getElementById('buildGrid');
+        const closeBuildBtn = document.getElementById('closeBuildBtn');
+
+        const towerInspector = document.getElementById('towerInspector');
+        const inspIcon = document.getElementById('inspIcon');
+        const inspName = document.getElementById('inspName');
+        const inspLevel = document.getElementById('inspLevel');
+        const inspStats = document.getElementById('inspStats');
+        const upgradeBtn = document.getElementById('upgradeBtn');
+        const upgradeCostEl = document.getElementById('upgradeCost');
+        const sellBtn = document.getElementById('sellBtn');
+        const sellRefundEl = document.getElementById('sellRefund');
+        const closeInspBtn = document.getElementById('closeInspBtn');
+
+        const pauseOverlay = document.getElementById('pauseOverlay');
+        const resumeBtn = document.getElementById('resumeBtn');
+        const endOverlay = document.getElementById('endOverlay');
+        const endIcon = document.getElementById('endIcon');
+        const endTitle = document.getElementById('endTitle');
+        const endSubtitle = document.getElementById('endSubtitle');
+        const endWave = document.getElementById('endWave');
+        const endLives = document.getElementById('endLives');
+        const playAgainBtn = document.getElementById('playAgainBtn');
+
+        // --- 工具函式 ---
+        function showToast(msg) {
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(toast._t);
+            toast._t = setTimeout(() => toast.classList.add('opacity-0'), 2000);
+        }
+
+        function dist(x1, y1, x2, y2) {
+            return Math.hypot(x2 - x1, y2 - y1);
+        }
+
+        function getTowerStats(tower) {
+            const def = TOWER_DEFS[tower.type];
+            const lvl = tower.level;
+            const dmgMult = [1, 1.55, 2.25][lvl - 1];
+            const rateMult = [1, 1.12, 1.28][lvl - 1];
+            const rangeBonus = [0, 20, 40][lvl - 1];
+            return {
+                damage: Math.round(def.damage * dmgMult),
+                fireRate: +(def.fireRate * rateMult).toFixed(2),
+                range: def.range + rangeBonus,
+                splash: def.splash ? def.splash + (lvl - 1) * 10 : 0,
+                chainCount: def.chainCount ? def.chainCount + (lvl - 1) : 0,
+                slowFactor: def.slowFactor ? Math.max(0.4, def.slowFactor - (lvl - 1) * 0.08) : 1
+            };
+        }
+
+        function getUpgradeCost(tower) {
+            return Math.round(TOWER_DEFS[tower.type].cost * (tower.level === 1 ? 0.85 : 1.35));
+        }
+
+        function getSellRefund(tower) {
+            return Math.round(tower.totalSpent * 0.7);
+        }
+
+        // --- 處理上傳 / 拖曳地圖圖片 ---
+        function loadMapFile(file) {
+            if (!file || !file.type.startsWith('image/')) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                bgSourceName = file.name;
+                bgImage.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        uploadMapBtn.addEventListener('click', () => mapFileInput.click());
+        mapFileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) loadMapFile(e.target.files[0]);
+        });
+        container.addEventListener('dragover', (e) => e.preventDefault());
+        container.addEventListener('drop', (e) => {
+            e.preventDefault();
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+                loadMapFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        // --- UI 選單控制 ---
+        function openBuildMenu(slotIdx) {
+            selectedSlotIndex = slotIdx;
+            selectedTower = null;
+            towerInspector.classList.add('hidden');
+            buildSlotLabel.textContent = `陸地建造格 #${slotIdx + 1}`;
+            buildGrid.innerHTML = '';
+
+            Object.values(TOWER_DEFS).forEach(def => {
+                const btn = document.createElement('button');
+                btn.className = 'tower-btn rounded-xl p-2 text-left cursor-pointer flex flex-col gap-1';
+                btn.disabled = gold < def.cost;
+                btn.innerHTML = `
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-lg">${def.icon}</span>
+                        <span class="font-num text-[11px] font-bold text-amber-300">${def.cost}G</span>
+                    </div>
+                    <div class="text-xs font-bold text-white leading-tight">${def.name}</div>
+                    <div class="text-[10px] text-slate-300 leading-tight">${def.desc}</div>
+                `;
+                btn.addEventListener('click', () => {
+                    sound.init();
+                    if (gold < def.cost) return;
+                    const slot = BUILD_SLOTS[slotIdx];
+                    gold -= def.cost;
+                    towers.push({
+                        slotIndex: slotIdx,
+                        x: slot.x,
+                        y: slot.y,
+                        type: def.id,
+                        level: 1,
+                        cooldown: 0,
+                        totalSpent: def.cost,
+                        pulse: 0
+                    });
+                    sound.place();
+                    addParticles(slot.x, slot.y, def.color, 14, 70);
+                    addFloatingText(slot.x, slot.y - 18, `-${def.cost}G`, '#fca5a5');
+                    buildMenu.classList.add('hidden');
+                    selectedSlotIndex = -1;
+                    updateHUD();
+                });
+                buildGrid.appendChild(btn);
+            });
+            buildMenu.classList.remove('hidden');
+        }
+
+        function openInspector(tower) {
+            selectedTower = tower;
+            selectedSlotIndex = -1;
+            buildMenu.classList.add('hidden');
+
+            const def = TOWER_DEFS[tower.type];
+            const st = getTowerStats(tower);
+            inspIcon.textContent = def.icon;
+            inspName.textContent = def.name;
+            inspLevel.textContent = `Lv.${tower.level}`;
+
+            let extra = '';
+            if (def.type === 'frost') extra = ` · 減速 ${Math.round((1 - st.slowFactor) * 100)}%`;
+            if (def.type === 'lava') extra = ` · 爆炸 ${st.splash}`;
+            if (def.type === 'aurora') extra = ` · 連鎖 ${st.chainCount}`;
+            if (def.type === 'cannon') extra = ` · 破甲`;
+            inspStats.textContent = `傷害 ${st.damage} · 射程 ${st.range}${extra}`;
+            sellRefundEl.textContent = `+${getSellRefund(tower)}G`;
+
+            if (tower.level >= 3) {
+                upgradeBtn.disabled = true;
+                upgradeBtn.style.opacity = '0.5';
+                upgradeCostEl.textContent = '已滿級';
+            } else {
+                const uCost = getUpgradeCost(tower);
+                upgradeBtn.disabled = gold < uCost;
+                upgradeBtn.style.opacity = gold < uCost ? '0.5' : '1';
+                upgradeCostEl.textContent = `${uCost}G`;
+            }
+            towerInspector.classList.remove('hidden');
+        }
+
+        function updateHUD() {
+            goldDisplay.textContent = gold;
+            livesDisplay.textContent = lives;
+            waveDisplay.textContent = `${Math.max(1, waveIndex)}/${WAVES.length}`;
+
+            if (waveActive) {
+                nextWaveBtn.disabled = true;
+                nextWaveBtn.classList.remove('wave-ready');
+                nextWaveBtn.style.opacity = '0.55';
+                nextWaveText.textContent = '進攻中';
+            } else if (waveIndex >= WAVES.length) {
+                nextWaveBtn.disabled = true;
+                nextWaveBtn.classList.remove('wave-ready');
+                nextWaveBtn.style.opacity = '0.55';
+                nextWaveText.textContent = '波數完成';
+            } else {
+                nextWaveBtn.disabled = false;
+                nextWaveBtn.classList.add('wave-ready');
+                nextWaveBtn.style.opacity = '1';
+                nextWaveText.textContent = `立即出怪 (${Math.ceil(nextWaveCountdown)}s)`;
+            }
+
+            if (selectedTower) openInspector(selectedTower);
+        }
+
+        // --- 波數與敵人 ---
+        function startNextWave() {
+            if (waveActive || waveIndex >= WAVES.length || gameOver) return;
+            sound.init();
+            spawnQueue = [];
+            WAVES[waveIndex].forEach(g => {
+                for (let i = 0; i < g.count; i++) spawnQueue.push({ type: g.type, delay: g.interval });
+            });
+            waveIndex++;
+            waveActive = true;
+            spawnTimer = 0.2;
+            showToast(`第 ${waveIndex} 波敵軍自西峽灣登陸！`);
+            updateHUD();
+        }
+
+        function spawnEnemy(type) {
+            const def = ENEMY_DEFS[type];
+            const scale = 1 + (waveIndex - 1) * 0.16;
+            const start = PATH_POINTS[0];
+            enemies.push({
+                type,
+                x: start.x,
+                y: start.y,
+                hp: Math.round(def.hp * scale),
+                maxHp: Math.round(def.hp * scale),
+                baseSpeed: def.speed,
+                reward: def.reward,
+                color: def.color,
+                radius: def.radius,
+                lives: def.lives,
+                armor: def.armor,
+                pathIndex: 1,
+                slowTimer: 0,
+                slowFactor: 1,
+                hitFlash: 0
+            });
+        }
+
+        // --- 特效 ---
+        function addParticles(x, y, color, count = 10, speed = 75) {
+            for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const s = (0.3 + Math.random() * 0.8) * speed;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(a) * s,
+                    vy: Math.sin(a) * s,
+                    r: 2 + Math.random() * 3.2,
+                    color,
+                    alpha: 1,
+                    decay: 1.6 + Math.random() * 1.2
+                });
+            }
+        }
+
+        function addFloatingText(x, y, text, color = '#fde047') {
+            floatingTexts.push({ x, y, text, color, alpha: 1, vy: -36 });
+        }
+
+        // --- Canvas 縮放 ---
+        function resizeCanvas() {
+            const rect = container.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const sx = rect.width / MAP_W;
+            const sy = rect.height / MAP_H;
+            viewScale = Math.min(sx, sy);
+            viewOffsetX = (rect.width - MAP_W * viewScale) / 2;
+            viewOffsetY = (rect.height - MAP_H * viewScale) / 2;
+        }
+
+        function clientToMap(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: (clientX - rect.left - viewOffsetX) / viewScale,
+                y: (clientY - rect.top - viewOffsetY) / viewScale
+            };
+        }
+
+        // --- 點擊與觸控事件 ---
+        canvas.addEventListener('click', (e) => {
+            sound.init();
+            if (gameOver || paused) return;
+            const pos = clientToMap(e.clientX, e.clientY);
+
+            // 檢查既有防禦塔
+            for (const t of towers) {
+                if (dist(pos.x, pos.y, t.x, t.y) <= 28) {
+                    openInspector(t);
+                    return;
+                }
+            }
+            // 檢查空位建造格
+            for (let i = 0; i < BUILD_SLOTS.length; i++) {
+                const s = BUILD_SLOTS[i];
+                if (dist(pos.x, pos.y, s.x, s.y) <= 30) {
+                    if (!towers.some(t => t.slotIndex === i)) {
+                        openBuildMenu(i);
+                        return;
+                    }
+                }
+            }
+            // 空白處關閉選單
+            selectedSlotIndex = -1;
+            selectedTower = null;
+            buildMenu.classList.add('hidden');
+            towerInspector.classList.add('hidden');
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const pos = clientToMap(e.clientX, e.clientY);
+            hoverSlotIndex = -1;
+            for (let i = 0; i < BUILD_SLOTS.length; i++) {
+                if (dist(pos.x, pos.y, BUILD_SLOTS[i].x, BUILD_SLOTS[i].y) <= 30) {
+                    hoverSlotIndex = i;
+                    break;
+                }
+            }
+        });
+
+        closeBuildBtn.addEventListener('click', () => {
+            selectedSlotIndex = -1;
+            buildMenu.classList.add('hidden');
+        });
+        closeInspBtn.addEventListener('click', () => {
+            selectedTower = null;
+            towerInspector.classList.add('hidden');
+        });
+
+        upgradeBtn.addEventListener('click', () => {
+            if (!selectedTower || selectedTower.level >= 3) return;
+            const cost = getUpgradeCost(selectedTower);
+            if (gold < cost) return;
+            gold -= cost;
+            selectedTower.level++;
+            selectedTower.totalSpent += cost;
+            sound.upgrade();
+            addParticles(selectedTower.x, selectedTower.y, '#fbbf24', 18, 85);
+            addFloatingText(selectedTower.x, selectedTower.y - 22, `Lv.${selectedTower.level}!`, '#38bdf8');
+            updateHUD();
+        });
+
+        sellBtn.addEventListener('click', () => {
+            if (!selectedTower) return;
+            const refund = getSellRefund(selectedTower);
+            gold += refund;
+            addParticles(selectedTower.x, selectedTower.y, '#fde047', 12, 65);
+            addFloatingText(selectedTower.x, selectedTower.y - 16, `+${refund}G`, '#fde047');
+            towers = towers.filter(t => t !== selectedTower);
+            selectedTower = null;
+            towerInspector.classList.add('hidden');
+            sound.sell();
+            updateHUD();
+        });
+
+        nextWaveBtn.addEventListener('click', startNextWave);
+        speedBtn.addEventListener('click', () => {
+            sound.init();
+            gameSpeed = gameSpeed === 1 ? 2 : 1;
+            speedBtn.textContent = `${gameSpeed}x`;
+            speedBtn.classList.toggle('btn-lava', gameSpeed === 2);
+            speedBtn.classList.toggle('btn-ice', gameSpeed === 1);
+        });
+        pauseBtn.addEventListener('click', () => {
+            if (gameOver) return;
+            paused = !paused;
+            pauseBtn.textContent = paused ? '繼續' : '暫停';
+            pauseOverlay.classList.toggle('hidden', !paused);
+        });
+        resumeBtn.addEventListener('click', () => {
+            paused = false;
+            pauseBtn.textContent = '暫停';
+            pauseOverlay.classList.add('hidden');
+        });
+        muteBtn.addEventListener('click', () => {
+            sound.init();
+            muteBtn.textContent = sound.toggle() ? '🔇' : '🔊';
+        });
+
+        function resetGame() {
+            sound.init();
+            gold = 260;
+            lives = 20;
+            waveIndex = 0;
+            waveActive = false;
+            spawnQueue = [];
+            nextWaveCountdown = 12;
+            gameOver = false;
+            paused = false;
+            towers = [];
+            enemies = [];
+            projectiles = [];
+            particles = [];
+            lightnings = [];
+            rings = [];
+            floatingTexts = [];
+            selectedSlotIndex = -1;
+            selectedTower = null;
+            buildMenu.classList.add('hidden');
+            towerInspector.classList.add('hidden');
+            pauseOverlay.classList.add('hidden');
+            endOverlay.classList.add('hidden');
+            pauseBtn.textContent = '暫停';
+            updateHUD();
+            showToast('點擊地圖上的高亮圓格建造防禦塔！');
+        }
+
+        restartBtn.addEventListener('click', resetGame);
+        playAgainBtn.addEventListener('click', resetGame);
+        window.addEventListener('resize', resizeCanvas);
+
+        // --- 遊戲更新迴圈 ---
+        function applyDamage(enemy, rawDamage, pierce = false) {
+            const mult = pierce ? 1 : (1 - (enemy.armor || 0));
+            enemy.hp -= rawDamage * mult;
+            enemy.hitFlash = 0.12;
+        }
+
+        function update(rawDt) {
+            if (paused || gameOver) return;
+            const dt = Math.min(0.05, rawDt) * gameSpeed;
+            dashOffset -= dt * 36;
+
+            // 波數控制
+            if (waveActive) {
+                if (spawnQueue.length > 0) {
+                    spawnTimer -= dt;
+                    if (spawnTimer <= 0) {
+                        const q = spawnQueue.shift();
+                        spawnEnemy(q.type);
+                        spawnTimer = q.delay;
+                    }
+                } else if (enemies.length === 0) {
+                    waveActive = false;
+                    if (waveIndex >= WAVES.length) {
+                        gameOver = true;
+                        sound.victory();
+                        endIcon.textContent = '🏆';
+                        endTitle.textContent = '守護成功！';
+                        endTitle.className = 'text-3xl sm:text-5xl font-black mb-2 text-emerald-300';
+                        endSubtitle.textContent = '你成功守住了瓦特納冰原核心，擊退了極地巨龍與熔岩軍團！';
+                        endWave.textContent = `${waveIndex}/${WAVES.length}`;
+                        endLives.textContent = lives;
+                        endOverlay.classList.remove('hidden');
+                    } else {
+                        const bonus = 45 + waveIndex * 10;
+                        gold += bonus;
+                        nextWaveCountdown = 14;
+                        showToast(`波數清除！獲得獎勵 +${bonus}G`);
+                    }
+                    updateHUD();
+                }
+            } else if (waveIndex < WAVES.length) {
+                nextWaveCountdown -= dt;
+                if (nextWaveCountdown <= 0) startNextWave();
+                updateHUD();
+            }
+
+            // 更新敵人
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                if (e.slowTimer > 0) {
+                    e.slowTimer -= dt;
+                    if (e.slowTimer <= 0) e.slowFactor = 1;
+                }
+                if (e.hitFlash > 0) e.hitFlash -= dt;
+
+                if (e.hp <= 0) {
+                    gold += e.reward;
+                    addFloatingText(e.x, e.y - 12, `+${e.reward}G`, '#fde047');
+                    addParticles(e.x, e.y, e.color, e.type === 'boss' ? 28 : 12, e.type === 'boss' ? 120 : 65);
+                    if (e.type === 'boss') sound.explode();
+                    enemies.splice(i, 1);
+                    updateHUD();
+                    continue;
+                }
+
+                const target = PATH_POINTS[e.pathIndex];
+                if (!target) {
+                    lives = Math.max(0, lives - e.lives);
+                    enemies.splice(i, 1);
+                    sound.hurtBase();
+                    damageFlash.classList.remove('opacity-0');
+                    setTimeout(() => damageFlash.classList.add('opacity-0'), 240);
+                    updateHUD();
+                    if (lives <= 0) {
+                        gameOver = true;
+                        sound.defeat();
+                        endIcon.textContent = '💥';
+                        endTitle.textContent = '冰原失守';
+                        endTitle.className = 'text-3xl sm:text-5xl font-black mb-2 text-rose-400';
+                        endSubtitle.textContent = '瓦特納冰原核心已被攻破，重新佈署防線再戰！';
+                        endWave.textContent = `${waveIndex}/${WAVES.length}`;
+                        endLives.textContent = lives;
+                        endOverlay.classList.remove('hidden');
+                    }
+                    continue;
+                }
+
+                const dx = target.x - e.x;
+                const dy = target.y - e.y;
+                const d = Math.hypot(dx, dy);
+                const step = e.baseSpeed * e.slowFactor * dt;
+                if (d <= step) {
+                    e.x = target.x;
+                    e.y = target.y;
+                    e.pathIndex++;
+                } else {
+                    e.x += (dx / d) * step;
+                    e.y += (dy / d) * step;
+                }
+            }
+
+            // 更新防禦塔
+            for (const t of towers) {
+                if (t.pulse > 0) t.pulse = Math.max(0, t.pulse - 3.5 * dt);
+                t.cooldown -= dt;
+                if (t.cooldown > 0) continue;
+
+                const st = getTowerStats(t);
+                const def = TOWER_DEFS[t.type];
+                const inRange = enemies.filter(e => dist(t.x, t.y, e.x, e.y) <= st.range);
+                if (inRange.length === 0) continue;
+
+                inRange.sort((a, b) => b.pathIndex - a.pathIndex);
+                const primary = inRange[0];
+                t.cooldown = 1 / st.fireRate;
+                t.pulse = 1;
+
+                if (def.type === 'aurora') {
+                    // 極光閃電：瞬發連鎖最多 chainCount 個敵人
+                    sound.shootAurora();
+                    const hitList = [primary];
+                    let curr = primary;
+                    while (hitList.length < st.chainCount) {
+                        let next = null;
+                        let bestD = def.chainRange;
+                        for (const cand of enemies) {
+                            if (hitList.includes(cand)) continue;
+                            const d = dist(curr.x, curr.y, cand.x, cand.y);
+                            if (d < bestD) { bestD = d; next = cand; }
+                        }
+                        if (!next) break;
+                        hitList.push(next);
+                        curr = next;
+                    }
+                    const pts = [{ x: t.x, y: t.y - 6 }, ...hitList.map(h => ({ x: h.x, y: h.y }))];
+                    lightnings.push({ pts, alpha: 1 });
+                    hitList.forEach(h => {
+                        applyDamage(h, st.damage, false);
+                        addParticles(h.x, h.y, '#c4b5fd', 5, 45);
+                    });
+                } else {
+                    projectiles.push({
+                        x: t.x, y: t.y - 6,
+                        tx: primary.x, ty: primary.y,
+                        target: primary,
+                        speed: def.type === 'cannon' ? 520 : def.type === 'frost' ? 400 : 300,
+                        damage: st.damage,
+                        color: def.color,
+                        type: def.type,
+                        splash: st.splash,
+                        slowFactor: st.slowFactor,
+                        slowDur: def.slowDur || 0,
+                        pierce: !!def.armorPierce
+                    });
+                    if (def.type === 'frost') sound.shootFrost();
+                    else if (def.type === 'lava') sound.shootLava();
+                    else sound.shootCannon();
+                }
+            }
+
+            // 更新投射物
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                if (p.target && enemies.includes(p.target)) {
+                    p.tx = p.target.x;
+                    p.ty = p.target.y;
+                }
+                const dx = p.tx - p.x;
+                const dy = p.ty - p.y;
+                const d = Math.hypot(dx, dy);
+                const step = p.speed * dt;
+                if (d <= step) {
+                    if (p.type === 'lava') {
+                        sound.explode();
+                        rings.push({ x: p.tx, y: p.ty, r: 8, maxR: p.splash, color: '#f97316', alpha: 0.9 });
+                        addParticles(p.tx, p.ty, '#fb923c', 16, 90);
+                        enemies.forEach(e => {
+                            if (dist(e.x, e.y, p.tx, p.ty) <= p.splash) applyDamage(e, p.damage, false);
+                        });
+                    } else if (p.type === 'frost') {
+                        rings.push({ x: p.tx, y: p.ty, r: 4, maxR: 26, color: '#38bdf8', alpha: 0.8 });
+                        addParticles(p.tx, p.ty, '#7dd3fc', 8, 55);
+                        if (p.target && enemies.includes(p.target)) {
+                            applyDamage(p.target, p.damage, false);
+                            p.target.slowFactor = Math.min(p.target.slowFactor, p.slowFactor);
+                            p.target.slowTimer = p.slowDur;
+                        }
+                    } else {
+                        // 地熱加農砲
+                        sound.explode();
+                        rings.push({ x: p.tx, y: p.ty, r: 6, maxR: 34, color: '#fbbf24', alpha: 0.9 });
+                        addParticles(p.tx, p.ty, '#fde047', 14, 100);
+                        if (p.target && enemies.includes(p.target)) {
+                            applyDamage(p.target, p.damage, p.pierce);
+                        }
+                    }
+                    projectiles.splice(i, 1);
+                } else {
+                    p.x += (dx / d) * step;
+                    p.y += (dy / d) * step;
+                }
+            }
+
+            // 更新特效
+            for (let i = lightnings.length - 1; i >= 0; i--) {
+                lightnings[i].alpha -= 4.2 * dt;
+                if (lightnings[i].alpha <= 0) lightnings.splice(i, 1);
+            }
+            for (let i = rings.length - 1; i >= 0; i--) {
+                const r = rings[i];
+                r.r += (r.maxR - r.r) * 8 * dt + 28 * dt;
+                r.alpha -= 2.2 * dt;
+                if (r.alpha <= 0) rings.splice(i, 1);
+            }
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.alpha -= p.decay * dt;
+                if (p.alpha <= 0) particles.splice(i, 1);
+            }
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy * dt;
+                ft.alpha -= 0.95 * dt;
+                if (ft.alpha <= 0) floatingTexts.splice(i, 1);
+            }
+        }
+
+        // --- 繪製地圖與戰術覆蓋層 ---
+        function drawFallbackIceland() {
+            ctx.fillStyle = '#183a68';
+            ctx.fillRect(0, 0, MAP_W, MAP_H);
+
+            // 大陸棚光暈
+            ctx.save();
+            ctx.fillStyle = 'rgba(44, 88, 148, 0.45)';
+            ctx.beginPath();
+            FALLBACK_ISLAND.forEach(([x, y], i) => {
+                const ox = x + (x - 500) * 0.14;
+                const oy = y + (y - 330) * 0.14;
+                if (i === 0) ctx.moveTo(ox, oy);
+                else ctx.lineTo(ox, oy);
+            });
+            ctx.closePath();
+            ctx.fill();
+
+            // 冰島主體
+            const g = ctx.createRadialGradient(480, 320, 40, 480, 330, 360);
+            g.addColorStop(0, '#4f4030');
+            g.addColorStop(0.55, '#46543d');
+            g.addColorStop(1, '#345e3e');
+            ctx.fillStyle = g;
+            ctx.strokeStyle = '#6ee7b7';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            FALLBACK_ISLAND.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 冰原
+            ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+            FALLBACK_GLACIERS.forEach(gl => {
+                ctx.save();
+                ctx.translate(gl.x, gl.y);
+                ctx.rotate(gl.rot);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, gl.rx, gl.ry, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+            ctx.restore();
+        }
+
+        function drawBackgroundAndOverlay() {
+            if (bgLoaded) {
+                // 等比例繪製冰島衛星影像填滿地圖座標系
+                const imgRatio = bgImage.width / bgImage.height;
+                const mapRatio = MAP_W / MAP_H;
+                let dw = MAP_W, dh = MAP_H, dx = 0, dy = 0;
+                if (imgRatio > mapRatio) {
+                    dh = MAP_W / imgRatio;
+                    dy = (MAP_H - dh) / 2;
+                } else {
+                    dw = MAP_H * imgRatio;
+                    dx = (MAP_W - dw) / 2;
+                }
+                ctx.fillStyle = '#142a52';
+                ctx.fillRect(0, 0, MAP_W, MAP_H);
+                ctx.drawImage(bgImage, dx, dy, dw, dh);
+            } else {
+                drawFallbackIceland();
+            }
+
+            // 輕微戰術暗角與微光網格以提升 UI 對比度
+            ctx.save();
+            const vig = ctx.createRadialGradient(MAP_W / 2, MAP_H / 2, MAP_W * 0.25, MAP_W / 2, MAP_H / 2, MAP_W * 0.65);
+            vig.addColorStop(0, 'rgba(0,0,0,0)');
+            vig.addColorStop(1, 'rgba(4, 11, 24, 0.52)');
+            ctx.fillStyle = vig;
+            ctx.fillRect(0, 0, MAP_W, MAP_H);
+
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x < MAP_W; x += 50) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, MAP_H); ctx.stroke();
+            }
+            for (let y = 0; y < MAP_H; y += 50) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(MAP_W, y); ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawPath() {
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            // 底層陰影光暈
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+            ctx.lineWidth = 18;
+            ctx.beginPath();
+            PATH_POINTS.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+            ctx.stroke();
+
+            // 發光半透明戰術虛線
+            ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+            ctx.shadowColor = '#f97316';
+            ctx.shadowBlur = 10;
+            ctx.lineWidth = 5;
+            ctx.setLineDash([14, 12]);
+            ctx.lineDashOffset = dashOffset;
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.shadowBlur = 0;
+
+            // 起點：西峽灣
+            const s = PATH_POINTS[0];
+            ctx.fillStyle = '#f97316';
+            ctx.shadowColor = '#f97316';
+            ctx.shadowBlur = 16;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, 13, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 12px "Noto Sans TC"';
+            ctx.textAlign = 'center';
+            ctx.fillText('西峽灣入口', s.x, s.y - 20);
+
+            // 終點：瓦特納冰原核心
+            const b = PATH_POINTS[PATH_POINTS.length - 1];
+            ctx.fillStyle = '#0ea5e9';
+            ctx.shadowColor = '#38bdf8';
+            ctx.shadowBlur = 22;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, 20, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.font = '20px sans-serif';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('💎', b.x, b.y);
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillStyle = '#e0f2fe';
+            ctx.font = 'bold 12px "Noto Sans TC"';
+            ctx.fillText('瓦特納基地', b.x, b.y + 34);
+
+            ctx.restore();
+        }
+
+        function draw() {
+            const rect = container.getBoundingClientRect();
+            ctx.clearRect(0, 0, rect.width, rect.height);
+
+            ctx.save();
+            ctx.translate(viewOffsetX, viewOffsetY);
+            ctx.scale(viewScale, viewScale);
+
+            drawBackgroundAndOverlay();
+            drawPath();
+
+            // 繪製 12 個陸地建造格
+            BUILD_SLOTS.forEach((slot, i) => {
+                if (towers.some(t => t.slotIndex === i)) return;
+                const active = i === hoverSlotIndex || i === selectedSlotIndex;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(slot.x, slot.y, active ? 21 : 17, 0, Math.PI * 2);
+                ctx.fillStyle = active ? 'rgba(56, 189, 248, 0.38)' : 'rgba(15, 23, 42, 0.55)';
+                ctx.strokeStyle = active ? '#fbbf24' : 'rgba(125, 211, 252, 0.85)';
+                ctx.lineWidth = active ? 2.5 : 2;
+                ctx.setLineDash([4, 3]);
+                ctx.fill();
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = active ? '#fef08a' : '#e0f2fe';
+                ctx.font = 'bold 15px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('+', slot.x, slot.y + 1);
+                ctx.restore();
+            });
+
+            // 已選中防禦塔的射程圈
+            if (selectedTower) {
+                const st = getTowerStats(selectedTower);
+                const def = TOWER_DEFS[selectedTower.type];
+                ctx.beginPath();
+                ctx.arc(selectedTower.x, selectedTower.y, st.range, 0, Math.PI * 2);
+                ctx.fillStyle = `${def.color}22`;
+                ctx.strokeStyle = `${def.color}bb`;
+                ctx.lineWidth = 2;
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // 光環爆炸波紋
+            rings.forEach(r => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, r.alpha);
+                ctx.strokeStyle = r.color;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // 極光閃電連線
+            lightnings.forEach(l => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, l.alpha);
+                ctx.strokeStyle = '#c4b5fd';
+                ctx.shadowColor = '#a78bfa';
+                ctx.shadowBlur = 14;
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                l.pts.forEach((p, idx) => {
+                    if (idx === 0) ctx.moveTo(p.x, p.y);
+                    else {
+                        const mx = (l.pts[idx - 1].x + p.x) / 2 + (Math.random() - 0.5) * 14;
+                        const my = (l.pts[idx - 1].y + p.y) / 2 + (Math.random() - 0.5) * 14;
+                        ctx.lineTo(mx, my);
+                        ctx.lineTo(p.x, p.y);
+                    }
+                });
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // 防禦塔
+            towers.forEach(t => {
+                const def = TOWER_DEFS[t.type];
+                const scale = 1 + t.pulse * 0.14;
+                ctx.save();
+                ctx.translate(t.x, t.y);
+                ctx.scale(scale, scale);
+
+                ctx.fillStyle = 'rgba(10, 18, 34, 0.92)';
+                ctx.strokeStyle = def.color;
+                ctx.lineWidth = 2.5;
+                ctx.shadowColor = def.color;
+                ctx.shadowBlur = t === selectedTower ? 18 : 8;
+                ctx.beginPath();
+                ctx.arc(0, 0, 19, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+
+                ctx.font = '19px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(def.icon, 0, 1);
+
+                ctx.fillStyle = '#fbbf24';
+                ctx.font = 'bold 9px sans-serif';
+                ctx.fillText('★'.repeat(t.level), 0, -24);
+                ctx.restore();
+            });
+
+            // 敵人
+            enemies.forEach(e => {
+                ctx.save();
+                if (e.slowTimer > 0) {
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(e.x, e.y, e.radius + 4, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : (e.slowTimer > 0 ? '#7dd3fc' : e.color);
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // 血條
+                const bw = e.radius * 2.2;
+                const bh = 4;
+                const ratio = Math.max(0, e.hp / e.maxHp);
+                ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                ctx.fillRect(e.x - bw / 2, e.y - e.radius - 9, bw, bh);
+                ctx.fillStyle = ratio > 0.5 ? '#22c55e' : ratio > 0.25 ? '#eab308' : '#ef4444';
+                ctx.fillRect(e.x - bw / 2, e.y - e.radius - 9, bw * ratio, bh);
+                ctx.restore();
+            });
+
+            // 投射物
+            projectiles.forEach(p => {
+                ctx.save();
+                ctx.fillStyle = p.color;
+                ctx.shadowColor = p.color;
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.type === 'cannon' ? 6.5 : p.type === 'lava' ? 5.5 : 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 粒子
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.alpha);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 跳字
+            floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ft.alpha);
+                ctx.fillStyle = ft.color;
+                ctx.font = 'bold 13px "Orbitron", "Noto Sans TC"';
+                ctx.textAlign = 'center';
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        function loop(now) {
+            const dt = (now - lastTime) / 1000;
+            lastTime = now;
+            update(dt);
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        window.onload = function () {
+            resizeCanvas();
+            updateHUD();
+            showToast('點擊地圖上的高亮圓格建造防禦塔！');
+            lastTime = performance.now();
+            requestAnimationFrame(loop);
+        };
+    </script>
+</body>
+</html>
